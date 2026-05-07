@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BloomChat — Connect & Converse</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+
+<!-- Firebase v10 compat — latest stable -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#0a0a0f;--bg2:#12121a;--bg3:#1a1a26;--bg4:#22223a;
+  --accent:#7c5cfc;--accent2:#fc5c8a;--accent3:#5cfcd2;
+  --text:#f0eeff;--text2:#a09acc;--text3:#5c5880;
+  --card:#16162280;--border:#ffffff12;--border2:#ffffff22;
+}
+html,body{height:100%;font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+
+/* ===== BG ORBS ===== */
+.bg-orbs{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.orb{position:absolute;border-radius:50%;filter:blur(90px);opacity:0.12;animation:drift 20s ease-in-out infinite}
+.orb1{width:500px;height:500px;background:#7c5cfc;top:-100px;left:-100px;animation-delay:0s}
+.orb2{width:400px;height:400px;background:#fc5c8a;bottom:-100px;right:-100px;animation-delay:-7s}
+.orb3{width:300px;height:300px;background:#5cfcd2;top:40%;left:40%;animation-delay:-14s}
+@keyframes drift{0%,100%{transform:translate(0,0)}33%{transform:translate(40px,-30px)}66%{transform:translate(-30px,40px)}}
+
+/* ===== AUTH SCREEN ===== */
+#authScreen{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:var(--bg)}
+.auth-box{background:var(--bg2);border:1px solid var(--border2);border-radius:24px;padding:2.5rem;width:90%;max-width:400px;text-align:center}
+.auth-logo{font-family:'Syne',sans-serif;font-size:2rem;font-weight:800;background:linear-gradient(135deg,#7c5cfc,#fc5c8a);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:0.5rem}
+.auth-sub{color:var(--text2);font-size:0.9rem;margin-bottom:2rem}
+.auth-input{width:100%;background:var(--bg3);border:1px solid var(--border2);border-radius:12px;padding:0.8rem 1rem;color:var(--text);font-family:'DM Sans',sans-serif;font-size:0.95rem;outline:none;margin-bottom:0.75rem;transition:border-color 0.2s}
+.auth-input:focus{border-color:var(--accent)}
+.auth-btn{width:100%;background:linear-gradient(135deg,#7c5cfc,#fc5c8a);color:#fff;border:none;border-radius:12px;padding:0.85rem;font-family:'DM Sans',sans-serif;font-size:1rem;font-weight:600;cursor:pointer;transition:opacity 0.2s;margin-bottom:0.75rem}
+.auth-btn:hover{opacity:0.88}
+.auth-switch{color:var(--text2);font-size:0.85rem;cursor:pointer}
+.auth-switch span{color:var(--accent);font-weight:500}
+.auth-error{color:#fc5c8a;font-size:0.82rem;margin-bottom:0.5rem;min-height:1rem}
+.auth-divider{color:var(--text3);font-size:0.8rem;margin:0.5rem 0}
+.guest-btn{width:100%;background:transparent;color:var(--text2);border:1px solid var(--border2);border-radius:12px;padding:0.75rem;font-family:'DM Sans',sans-serif;font-size:0.9rem;cursor:pointer;transition:all 0.2s}
+.guest-btn:hover{background:var(--bg3);color:var(--text)}
+
+/* ===== MAIN LAYOUT ===== */
+#appScreen{display:none;height:100vh;flex-direction:column}
+#appScreen.active{display:flex}
+
+/* TOP NAV */
+.top-nav{display:flex;align-items:center;gap:12px;padding:0.75rem 1.25rem;background:var(--bg2);border-bottom:1px solid var(--border);z-index:10;flex-shrink:0}
+.nav-logo{font-family:'Syne',sans-serif;font-size:1.2rem;font-weight:800;background:linear-gradient(135deg,#7c5cfc,#fc5c8a);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.nav-room-select{background:var(--bg3);border:1px solid var(--border2);border-radius:50px;padding:0.4rem 1rem;color:var(--text2);font-family:'DM Sans',sans-serif;font-size:0.85rem;outline:none;cursor:pointer;flex:1;max-width:220px}
+.nav-room-select option{background:var(--bg3)}
+.online-pill{display:flex;align-items:center;gap:5px;background:var(--bg3);border:1px solid var(--border);border-radius:50px;padding:0.35rem 0.85rem;font-size:0.78rem;color:var(--text2);white-space:nowrap}
+.green-dot{width:7px;height:7px;border-radius:50%;background:#5cfcd2;flex-shrink:0;animation:pulse 2s ease infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+.nav-user{display:flex;align-items:center;gap:8px;margin-left:auto}
+.nav-avatar{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.8rem;font-weight:700;font-family:'Syne',sans-serif;flex-shrink:0}
+.nav-username{font-size:0.85rem;font-weight:500;color:var(--text2);max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.logout-btn{background:none;border:1px solid var(--border2);border-radius:8px;color:var(--text3);padding:0.3rem 0.6rem;font-size:0.75rem;cursor:pointer;transition:all 0.2s}
+.logout-btn:hover{color:var(--accent2);border-color:var(--accent2)}
+
+/* ===== BODY LAYOUT ===== */
+.body-layout{display:flex;flex:1;overflow:hidden;position:relative;z-index:1}
+
+/* ===== SIDEBAR — USER LIST ===== */
+.sidebar{width:260px;background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
+.sidebar-header{padding:0.75rem 1rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.online-count-badge{background:var(--accent);color:#fff;border-radius:50px;padding:0.2rem 0.6rem;font-size:0.75rem;font-weight:600}
+.sidebar-tabs{display:flex;border-bottom:1px solid var(--border)}
+.sidebar-tab{flex:1;padding:0.6rem;font-size:0.8rem;text-align:center;cursor:pointer;color:var(--text3);border-bottom:2px solid transparent;transition:all 0.2s}
+.sidebar-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.user-search{padding:0.6rem;border-bottom:1px solid var(--border)}
+.user-search input{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:0.45rem 0.75rem;color:var(--text);font-family:'DM Sans',sans-serif;font-size:0.82rem;outline:none}
+.user-search input::placeholder{color:var(--text3)}
+.user-list{flex:1;overflow-y:auto;padding:0.5rem}
+.user-list::-webkit-scrollbar{width:4px}
+.user-list::-webkit-scrollbar-track{background:transparent}
+.user-list::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:4px}
+.user-item{display:flex;align-items:center;gap:10px;padding:0.55rem 0.5rem;border-radius:10px;cursor:pointer;transition:background 0.15s;position:relative}
+.user-item:hover{background:var(--bg3)}
+.user-item.me-item{cursor:default}
+.user-item.me-item:hover{background:transparent}
+.u-avatar{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.85rem;font-weight:700;font-family:'Syne',sans-serif;flex-shrink:0;position:relative}
+.u-online-ring{position:absolute;bottom:0;right:0;width:10px;height:10px;background:#5cfcd2;border-radius:50%;border:2px solid var(--bg2)}
+.u-info{flex:1;min-width:0}
+.u-name{font-size:0.85rem;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.u-status{font-size:0.73rem;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.u-pm-btn{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;border-radius:6px;color:#fff;font-size:0.7rem;padding:0.25rem 0.5rem;cursor:pointer;opacity:0;transition:opacity 0.2s;white-space:nowrap}
+.user-item:hover .u-pm-btn{opacity:1}
+.u-flag{font-size:0.85rem}
+
+/* ===== MAIN CHAT AREA ===== */
+.chat-area{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+/* PM TABS */
+.pm-tabs{display:flex;align-items:center;gap:0;border-bottom:1px solid var(--border);background:var(--bg2);overflow-x:auto;flex-shrink:0}
+.pm-tabs::-webkit-scrollbar{height:3px}
+.pm-tabs::-webkit-scrollbar-thumb{background:var(--accent)}
+.pm-tab{display:flex;align-items:center;gap:6px;padding:0.55rem 1rem;font-size:0.82rem;cursor:pointer;color:var(--text2);border-bottom:2px solid transparent;white-space:nowrap;transition:all 0.15s;flex-shrink:0}
+.pm-tab.active{color:var(--text);border-bottom-color:var(--accent)}
+.pm-tab:hover:not(.active){background:var(--bg3)}
+.pm-tab-close{width:16px;height:16px;border-radius:50%;background:var(--bg4);border:none;color:var(--text3);font-size:0.65rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.15s;line-height:1}
+.pm-tab-close:hover{background:var(--accent2);color:#fff}
+.pm-unread{background:var(--accent2);color:#fff;border-radius:50px;padding:0.05rem 0.4rem;font-size:0.65rem;font-weight:600}
+
+/* MESSAGES */
+.messages-container{flex:1;overflow-y:auto;padding:1rem;display:flex;flex-direction:column;gap:0.6rem;scroll-behavior:smooth}
+.messages-container::-webkit-scrollbar{width:4px}
+.messages-container::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:4px}
+.msg-row{display:flex;gap:8px;align-items:flex-start;animation:msgIn 0.2s ease}
+@keyframes msgIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.msg-row.own{flex-direction:row-reverse}
+.msg-av{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.78rem;font-weight:700;font-family:'Syne',sans-serif;flex-shrink:0;cursor:pointer}
+.msg-content{max-width:65%}
+.msg-row.own .msg-content{align-items:flex-end;display:flex;flex-direction:column}
+.msg-meta{font-size:0.7rem;color:var(--text3);margin-bottom:3px;display:flex;align-items:center;gap:5px}
+.msg-name{font-weight:500;cursor:pointer}
+.msg-name:hover{color:var(--accent)}
+.msg-bubble{background:var(--bg3);border-radius:16px;border-top-left-radius:4px;padding:0.6rem 0.9rem;font-size:0.88rem;line-height:1.55;word-break:break-word;border:1px solid var(--border)}
+.msg-row.own .msg-bubble{background:linear-gradient(135deg,#4a35a0,#8a3560);border-top-left-radius:16px;border-top-right-radius:4px;border-color:transparent}
+.system-msg{text-align:center;font-size:0.75rem;color:var(--text3);padding:0.3rem;font-style:italic}
+.pm-msg-indicator{font-size:0.7rem;color:var(--accent);font-weight:500;margin-top:2px}
+
+/* INPUT AREA */
+.input-area{padding:0.85rem 1rem;background:var(--bg2);border-top:1px solid var(--border);display:flex;gap:0.75rem;align-items:flex-end;flex-shrink:0}
+.msg-input-wrap{flex:1;background:var(--bg3);border:1px solid var(--border2);border-radius:14px;padding:0.6rem 1rem;display:flex;align-items:center;gap:8px;transition:border-color 0.2s}
+.msg-input-wrap:focus-within{border-color:var(--accent)}
+.msg-input{flex:1;background:transparent;border:none;color:var(--text);font-family:'DM Sans',sans-serif;font-size:0.9rem;outline:none;resize:none;max-height:100px;line-height:1.5}
+.msg-input::placeholder{color:var(--text3)}
+.emoji-btn{background:none;border:none;font-size:1.1rem;cursor:pointer;color:var(--text2);padding:0;line-height:1}
+.send-btn{background:linear-gradient(135deg,#7c5cfc,#fc5c8a);border:none;border-radius:12px;width:42px;height:42px;color:#fff;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform 0.15s,opacity 0.2s;flex-shrink:0}
+.send-btn:hover{transform:scale(1.05)}
+.send-btn:active{transform:scale(0.95)}
+.pm-indicator-bar{background:linear-gradient(90deg,#7c5cfc22,#fc5c8a22);border:1px solid var(--accent);border-radius:8px;padding:0.4rem 0.75rem;font-size:0.78rem;color:var(--text2);display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem}
+.pm-indicator-bar span{color:var(--accent);font-weight:500}
+.close-pm-bar{background:none;border:none;color:var(--text3);cursor:pointer;font-size:0.8rem}
+
+/* EMOJI PICKER */
+.emoji-panel{position:absolute;bottom:70px;left:50%;transform:translateX(-50%);background:var(--bg2);border:1px solid var(--border2);border-radius:16px;padding:0.75rem;display:none;flex-wrap:wrap;gap:6px;max-width:300px;z-index:50;box-shadow:0 8px 32px #00000088}
+.emoji-panel.show{display:flex}
+.e-emoji{font-size:1.3rem;cursor:pointer;padding:4px;border-radius:6px;transition:background 0.15s;line-height:1}
+.e-emoji:hover{background:var(--bg4)}
+
+/* MOBILE TOGGLE */
+.sidebar-toggle{display:none;background:none;border:1px solid var(--border2);border-radius:8px;color:var(--text2);padding:0.3rem 0.5rem;cursor:pointer;font-size:1rem}
+.sidebar-overlay{display:none;position:fixed;inset:0;background:#00000066;z-index:40}
+
+/* ===== NOTIFICATION TOAST ===== */
+.toast{position:fixed;top:1rem;right:1rem;background:var(--bg2);border:1px solid var(--accent);border-radius:12px;padding:0.75rem 1.25rem;font-size:0.85rem;z-index:2000;animation:slideIn 0.3s ease;display:none;max-width:280px}
+.toast.show{display:block}
+@keyframes slideIn{from{transform:translateX(100px);opacity:0}to{transform:translateX(0);opacity:1}}
+
+/* ===== RESPONSIVE ===== */
+@media(max-width:700px){
+  .sidebar{position:fixed;left:-260px;top:0;bottom:0;z-index:50;transition:left 0.3s;height:100%}
+  .sidebar.mobile-open{left:0}
+  .sidebar-toggle{display:block}
+  .sidebar-overlay.show{display:block}
+  .nav-username{display:none}
+  .online-pill{display:none}
+}
+
+/* COLORS for avatars */
+.col-0{background:linear-gradient(135deg,#7c5cfc,#5cfcd2)}
+.col-1{background:linear-gradient(135deg,#fc5c8a,#ffb347)}
+.col-2{background:linear-gradient(135deg,#5cfcd2,#7c5cfc)}
+.col-3{background:linear-gradient(135deg,#ffb347,#fc5c8a)}
+.col-4{background:linear-gradient(135deg,#fc5c8a,#7c5cfc)}
+.col-5{background:linear-gradient(135deg,#5cfcd2,#ffb347)}
+.col-6{background:linear-gradient(135deg,#7c5cfc,#fc5c8a)}
+.col-7{background:linear-gradient(135deg,#ffb347,#5cfcd2)}
+
+/* Empty state */
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:var(--text3);gap:0.5rem;font-size:0.9rem}
+.empty-state .big{font-size:2.5rem}
+</style>
+</head>
+<body>
+
+<div class="bg-orbs">
+  <div class="orb orb1"></div><div class="orb orb2"></div><div class="orb orb3"></div>
+</div>
+
+<!-- ===== AUTH SCREEN ===== -->
+<div id="authScreen">
+  <div class="auth-box">
+    <div class="auth-logo">🌸 BloomChat</div>
+    <div class="auth-sub">Connect with people across India & the world</div>
+    <div class="auth-error" id="authError"></div>
+    <input class="auth-input" id="authEmail" type="email" placeholder="Email address">
+    <input class="auth-input" id="authPassword" type="password" placeholder="Password">
+    <input class="auth-input" id="authUsername" type="text" placeholder="Display name (e.g. ICE queen)" style="display:none">
+    <button class="auth-btn" id="authSubmitBtn" onclick="handleAuth()">Sign In</button>
+    <div class="auth-switch" id="authSwitchText">New here? <span onclick="toggleAuthMode()">Create account</span></div>
+    <div class="auth-divider">— or —</div>
+    <button class="guest-btn" onclick="guestLogin()">👤 Continue as Guest</button>
+  </div>
+</div>
+
+<!-- ===== MAIN APP ===== -->
+<div id="appScreen">
+
+  <!-- TOP NAV -->
+  <div class="top-nav">
+    <button class="sidebar-toggle" onclick="toggleSidebar()">☰</button>
+    <div class="nav-logo">🌸 BloomChat</div>
+    <select class="nav-room-select" id="roomSelect" onchange="switchRoom()">
+      <option value="general">🌍 General Chat</option>
+      <option value="hindi">🇮🇳 Hindi Chat</option>
+      <option value="marathi">🫶 Marathi Chat</option>
+      <option value="tamil">🌺 Tamil Chat</option>
+      <option value="telugu">⭐ Telugu Chat</option>
+      <option value="bengali">🌸 Bengali Chat</option>
+      <option value="dating">❤️ Dating & Friendship</option>
+      <option value="sports">🏏 Sports Talk</option>
+      <option value="gaming">🎮 Gaming</option>
+      <option value="music">🎵 Music & Bollywood</option>
+      <option value="random">🌱 Random Chat</option>
+    </select>
+    <div class="online-pill"><span class="green-dot"></span><span id="onlineCount">0</span> online</div>
+    <div class="nav-user">
+      <div class="nav-avatar col-0" id="navAvatar"></div>
+      <span class="nav-username" id="navUsername"></span>
+      <button class="logout-btn" onclick="doLogout()">Logout</button>
+    </div>
+  </div>
+
+  <div class="body-layout">
+
+    <!-- ===== SIDEBAR ===== -->
+    <div class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <span style="font-size:0.85rem;font-weight:500;color:var(--text2)">Users in Room</span>
+        <span class="online-count-badge" id="sidebarOnlineCount">0</span>
+      </div>
+      <div class="sidebar-tabs">
+        <div class="sidebar-tab active" onclick="showSidebarTab('online',this)">Online</div>
+        <div class="sidebar-tab" onclick="showSidebarTab('friends',this)">Friends</div>
+      </div>
+      <div class="user-search">
+        <input type="text" id="userSearchInput" placeholder="🔍 Search users..." oninput="filterUsers()">
+      </div>
+      <div class="user-list" id="userList"></div>
+    </div>
+
+    <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+
+    <!-- ===== CHAT AREA ===== -->
+    <div class="chat-area">
+
+      <!-- PM TABS -->
+      <div class="pm-tabs" id="pmTabs">
+        <div class="pm-tab active" data-tab="room" onclick="switchTab('room',this)">
+          <span id="currentRoomTabLabel">🌍 General Chat</span>
+        </div>
+      </div>
+
+      <!-- MESSAGES -->
+      <div class="messages-container" id="messagesContainer">
+        <div class="empty-state"><div class="big">💬</div><div>Loading messages...</div></div>
+      </div>
+
+      <!-- INPUT -->
+      <div style="position:relative">
+        <div class="emoji-panel" id="emojiPanel">
+          😀😂🥰😎🙏👍❤️🔥💯😅🤣😊😇🥳🎉🌸💐🏏🎵🇮🇳✨🌟💫⭐🎮🎭🌍💬🤝
+          👋🙌🫶😍🥺😭😤🤔💪🎶🎬🍛🍜🌺🌻🌈🦋🐯🦁🐬🌙☀️🌊
+        </div>
+      </div>
+
+      <div class="input-area">
+        <div style="flex:1;display:flex;flex-direction:column;gap:0.4rem">
+          <div class="pm-indicator-bar" id="pmBar" style="display:none">
+            Sending PM to <span id="pmBarName"></span>
+            <button class="close-pm-bar" onclick="closePmMode()">✕ Back to room</button>
+          </div>
+          <div class="msg-input-wrap">
+            <textarea class="msg-input" id="msgInput" placeholder="Type a message... (Enter to send)" rows="1"
+              onkeydown="handleInputKey(event)" oninput="autoResize(this)"></textarea>
+            <button class="emoji-btn" onclick="toggleEmoji()">😊</button>
+          </div>
+        </div>
+        <button class="send-btn" onclick="sendMessage()">➤</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================
+// FIREBASE CONFIG — bloomchat-d7bff (LIVE MODE)
+// ============================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyBOhRS2of-zLgluJf82FqoOCj7UcZB0Q-k",
+  authDomain: "bloomchat-d7bff.firebaseapp.com",
+  databaseURL: "https://bloomchat-d7bff-default-rtdb.asia-southeast1.firebasedatabase.app/",
+  projectId: "bloomchat-d7bff",
+  storageBucket: "bloomchat-d7bff.firebasestorage.app",
+  messagingSenderId: "538676130396",
+  appId: "1:538676130396:web:08bb868b8732de7afc6c99"
+};
+
+// ============================================================
+// LIVE MODE — using real Firebase
+// ============================================================
+const DEMO_MODE = false;
+
+// ============================================================
+// APP STATE
+// ============================================================
+let currentUser = null;
+let currentRoom = 'general';
+let currentTab = 'room'; // 'room' or pm uid
+let pmTarget = null; // {uid, name, color}
+let openPms = {}; // uid -> {name, color, messages:[], unread:0}
+let roomUsers = {}; // uid -> {name, color, status}
+let messagesRef = null;
+let usersRef = null;
+let pmListeners = {}; // uid -> listener
+let isSignUp = false;
+let guestCounter = 0;
+
+const roomLabels = {
+  general:'🌍 General Chat', hindi:'🇮🇳 Hindi Chat', marathi:'🫶 Marathi Chat',
+  tamil:'🌺 Tamil Chat', telugu:'⭐ Telugu Chat', bengali:'🌸 Bengali Chat',
+  dating:'❤️ Dating & Friendship', sports:'🏏 Sports Talk',
+  gaming:'🎮 Gaming', music:'🎵 Music & Bollywood', random:'🌱 Random Chat'
+};
+
+const gradients = [
+  'linear-gradient(135deg,#7c5cfc,#5cfcd2)',
+  'linear-gradient(135deg,#fc5c8a,#ffb347)',
+  'linear-gradient(135deg,#5cfcd2,#7c5cfc)',
+  'linear-gradient(135deg,#ffb347,#fc5c8a)',
+  'linear-gradient(135deg,#fc5c8a,#7c5cfc)',
+  'linear-gradient(135deg,#5cfcd2,#ffb347)',
+  'linear-gradient(135deg,#7c5cfc,#fc5c8a)',
+  'linear-gradient(135deg,#ffb347,#5cfcd2)'
+];
+
+function randColor(uid){
+  const h=uid.split('').reduce((a,c)=>a+c.charCodeAt(0),0);
+  return gradients[h%gradients.length];
+}
+function initials(name){return name?name.substring(0,2).toUpperCase():'??'}
+
+// ============================================================
+// DEMO MODE — simulated users & messages
+// ============================================================
+const demoUsers = [
+  {uid:'u1',name:'ECLIPSE',status:'COOL and HOT 🎵'},
+  {uid:'u2',name:'Ai Bot',status:'Here to help!'},
+  {uid:'u3',name:'Superbot',status:''},
+  {uid:'u4',name:'Adult_123',status:''},
+  {uid:'u5',name:'Devill',status:'Fly ✨'},
+  {uid:'u6',name:'Lazzar',status:'Bangali Sexy Mature...'},
+  {uid:'u7',name:'Moolti',status:''},
+  {uid:'u8',name:'Malein',status:'inarlove Argentina girls'},
+  {uid:'u9',name:'Mr Stark',status:''},
+  {uid:'u10',name:'Ms_khushi',status:'Happy :)'},
+  {uid:'u11',name:'Nasarss88',status:''},
+  {uid:'u12',name:'Rakshit',status:''},
+];
+const demoMessages = [
+  {uid:'u1',name:'ECLIPSE',text:'Namaste everyone! How are you all? 🙏',ts:Date.now()-300000},
+  {uid:'u8',name:'Malein',text:'Hello! I am from Argentina, nice to meet you all! 🌍',ts:Date.now()-240000},
+  {uid:'u5',name:'Devill',text:'Koi cricket dekh raha hai? Match hai aaj! 🏏',ts:Date.now()-180000},
+  {uid:'u10',name:'Ms_khushi',text:'Happy to be here 😊 everyone is so friendly!',ts:Date.now()-120000},
+  {uid:'u12',name:'Rakshit',text:'Bhai match toh dekhna hi hai! India vs Australia!',ts:Date.now()-60000},
+  {uid:'u9',name:'Mr Stark',text:'I am Iron Man 😎',ts:Date.now()-30000},
+];
+
+let demoRoomMessages = [...demoMessages];
+let demoPmMessages = {}; // uid -> messages[]
+const demoReplies = [
+  "Haan bhai, sahi baat hai! 😄","Kya haal hai sab ka?","Bilkul sahi!","Nice to meet you too! 🙏",
+  "Main bhi yahi sochta hoon","Wah wah! Bahut accha!","😊 Agree!","Tell me more!",
+  "Haha exactly!","Great point!","Dil khush ho gaya! ❤️","Namaste! 🙏"
+];
+
+// ============================================================
+// AUTH
+// ============================================================
+function toggleAuthMode(){
+  isSignUp=!isSignUp;
+  const un=document.getElementById('authUsername');
+  const btn=document.getElementById('authSubmitBtn');
+  const sw=document.getElementById('authSwitchText');
+  if(isSignUp){
+    un.style.display='block';btn.textContent='Create Account';
+    sw.innerHTML='Already have account? <span onclick="toggleAuthMode()">Sign in</span>';
+  } else {
+    un.style.display='none';btn.textContent='Sign In';
+    sw.innerHTML='New here? <span onclick="toggleAuthMode()">Create account</span>';
+  }
+}
+
+function setAuthError(msg){document.getElementById('authError').textContent=msg}
+
+async function handleAuth(){
+  const email=document.getElementById('authEmail').value.trim();
+  const pass=document.getElementById('authPassword').value;
+  const uname=document.getElementById('authUsername').value.trim();
+  if(!email||!pass){setAuthError('Please fill in all fields');return}
+  if(pass.length<6){setAuthError('Password must be at least 6 characters');return}
+  setAuthError('');
+  const btn=document.getElementById('authSubmitBtn');
+  const origText=btn.textContent;
+  btn.textContent='Please wait...';btn.disabled=true;
+  try{
+    let cred;
+    if(isSignUp){
+      if(!uname){setAuthError('Please enter a display name');btn.textContent=origText;btn.disabled=false;return}
+      cred=await firebase.auth().createUserWithEmailAndPassword(email,pass);
+      await firebase.database().ref('users/'+cred.user.uid+'/profile').set({name:uname,email,color:randColor(cred.user.uid)});
+    } else {
+      await firebase.auth().signInWithEmailAndPassword(email,pass);
+      // onAuthStateChanged will call enterApp() — don't call it here
+    }
+  } catch(e){
+    let msg=e.message;
+    if(e.code==='auth/user-not-found'||e.code==='auth/invalid-credential')msg='No account found. Please sign up first.';
+    else if(e.code==='auth/wrong-password')msg='Wrong password. Please try again.';
+    else if(e.code==='auth/email-already-in-use')msg='Email already registered. Please sign in.';
+    else if(e.code==='auth/invalid-email')msg='Please enter a valid email address.';
+    else if(e.code==='auth/weak-password')msg='Password too weak. Use at least 6 characters.';
+    else if(e.code==='auth/network-request-failed')msg='Network error. Check your internet connection.';
+    else msg='Error: '+e.message;
+    setAuthError(msg);
+    btn.textContent=origText;btn.disabled=false;
+  }
+}
+
+async function guestLogin(){
+  setAuthError('');
+  const btn=document.querySelector('.guest-btn');
+  btn.textContent='Joining...';btn.disabled=true;
+  try{
+    // Just sign in — onAuthStateChanged will create the profile and call enterApp()
+    await firebase.auth().signInAnonymously();
+    // Do NOT call enterApp() here — onAuthStateChanged handles it
+  } catch(e){
+    let msg=e.message;
+    if(e.code==='auth/operation-not-allowed')msg='⚠️ Guest login not enabled! Go to Firebase Console → Authentication → Sign-in method → Enable Anonymous.';
+    else if(e.code==='auth/network-request-failed')msg='Network error. Check your internet connection.';
+    else msg='Error: '+e.message;
+    setAuthError(msg);
+    btn.textContent='👤 Continue as Guest';btn.disabled=false;
+  }
+}
+
+function demoSignIn(name){
+  const uid='me_'+Date.now();
+  const color=randColor(uid);
+  currentUser={uid,name:name||'User_'+Math.floor(Math.random()*999),color};
+  enterApp();
+}
+
+function doLogout(){
+  if(!DEMO_MODE)firebase.auth().signOut();
+  currentUser=null; currentRoom='general'; currentTab='room';
+  pmTarget=null; openPms={}; roomUsers={};
+  document.getElementById('appScreen').classList.remove('active');
+  document.getElementById('authScreen').style.display='flex';
+}
+
+// ============================================================
+// APP INIT
+// ============================================================
+function enterApp(){
+  document.getElementById('authScreen').style.display='none';
+  document.getElementById('appScreen').classList.add('active');
+  const av=document.getElementById('navAvatar');
+  av.textContent=initials(currentUser.name);
+  av.style.background=currentUser.color;
+  document.getElementById('navUsername').textContent=currentUser.name;
+  loadRoom('general');
+  if(DEMO_MODE){
+    demoUsers.forEach(u=>u.color=randColor(u.uid));
+    loadDemoUsers();
+    setInterval(demoRandomActivity,8000);
+  } else {
+    // Firebase already initialized — just set up presence and listeners
+    setupPresence();
+    listenToRoom(currentRoom);
+    listenToUsers();
+  }
+}
+
+// ============================================================
+// DEMO LOGIC
+// ============================================================
+function loadDemoUsers(){
+  roomUsers={};
+  demoUsers.forEach(u=>{roomUsers[u.uid]={name:u.name,color:randColor(u.uid),status:u.status}});
+  roomUsers[currentUser.uid]={name:currentUser.name,color:currentUser.color,status:'Online'};
+  renderUserList();
+  document.getElementById('onlineCount').textContent=Object.keys(roomUsers).length;
+  document.getElementById('sidebarOnlineCount').textContent=Object.keys(roomUsers).length;
+}
+
+function loadRoom(room){
+  currentRoom=room;
+  currentTab='room';
+  document.getElementById('currentRoomTabLabel').textContent=roomLabels[room]||room;
+  closePmMode();
+  renderMessages(DEMO_MODE?demoRoomMessages:[]);
+  updateActivePmTab();
+}
+
+function renderMessages(msgs){
+  const c=document.getElementById('messagesContainer');
+  c.innerHTML='';
+  if(!msgs.length){
+    c.innerHTML='<div class="empty-state"><div class="big">💬</div><div>Be the first to say something!</div></div>';
+    return;
+  }
+  msgs.forEach(m=>appendMsgRow(m,c));
+  c.scrollTop=c.scrollHeight;
+}
+
+function appendMsgRow(m,container){
+  const c=container||document.getElementById('messagesContainer');
+  const isOwn=m.uid===currentUser.uid;
+  const color=m.color||randColor(m.uid);
+  const time=new Date(m.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  const div=document.createElement('div');
+  div.className='msg-row'+(isOwn?' own':'');
+  div.innerHTML=`
+    <div class="msg-av" style="background:${color}" onclick="openPm('${m.uid}','${m.name.replace(/'/g,"\\'")}','${color}')" title="PM ${m.name}">${initials(m.name)}</div>
+    <div class="msg-content">
+      <div class="msg-meta">
+        ${!isOwn?`<span class="msg-name" onclick="openPm('${m.uid}','${m.name.replace(/'/g,"\\'")}','${color}')">${m.name}</span>`:'You'}
+        <span>${time}</span>
+      </div>
+      <div class="msg-bubble">${escHtml(m.text)}</div>
+    </div>`;
+  c.appendChild(div);
+  c.scrollTop=c.scrollHeight;
+}
+
+function escHtml(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+function demoRandomActivity(){
+  if(currentTab!=='room')return;
+  const u=demoUsers[Math.floor(Math.random()*demoUsers.length)];
+  const txt=demoReplies[Math.floor(Math.random()*demoReplies.length)];
+  const msg={uid:u.uid,name:u.name,color:randColor(u.uid),text:txt,ts:Date.now()};
+  demoRoomMessages.push(msg);
+  appendMsgRow(msg);
+}
+
+// ============================================================
+// SEND MESSAGE
+// ============================================================
+function sendMessage(){
+  const inp=document.getElementById('msgInput');
+  const txt=inp.value.trim();
+  if(!txt||!currentUser)return;
+  inp.value='';autoResize(inp);
+  const msg={uid:currentUser.uid,name:currentUser.name,color:currentUser.color,text:txt,ts:Date.now()};
+
+  if(currentTab==='room'){
+    if(DEMO_MODE){
+      demoRoomMessages.push(msg);
+      appendMsgRow(msg);
+    } else {
+      firebase.database().ref('rooms/'+currentRoom+'/messages').push(msg);
+    }
+  } else {
+    // PM
+    const pmUid=currentTab;
+    if(!demoPmMessages[pmUid])demoPmMessages[pmUid]=[];
+    demoPmMessages[pmUid].push(msg);
+    renderPmMessages(pmUid);
+    if(DEMO_MODE){
+      setTimeout(()=>{
+        const reply={uid:pmUid,name:openPms[pmUid].name,color:openPms[pmUid].color,
+          text:demoReplies[Math.floor(Math.random()*demoReplies.length)],ts:Date.now()};
+        if(!demoPmMessages[pmUid])demoPmMessages[pmUid]=[];
+        demoPmMessages[pmUid].push(reply);
+        if(currentTab===pmUid)renderPmMessages(pmUid);
+        else{openPms[pmUid].unread=(openPms[pmUid].unread||0)+1;renderPmTabs();}
+        showToast('💬 New PM from '+reply.name);
+      },1500+Math.random()*2000);
+    }
+  }
+}
+
+// ============================================================
+// PM SYSTEM
+// ============================================================
+function openPm(uid, name, color){
+  if(uid===currentUser.uid)return; // can't PM self
+  if(!openPms[uid])openPms[uid]={name,color,unread:0};
+  if(!demoPmMessages[uid])demoPmMessages[uid]=[];
+  openPms[uid].unread=0;
+  currentTab=uid;
+  pmTarget={uid,name,color};
+  document.getElementById('pmBar').style.display='flex';
+  document.getElementById('pmBarName').textContent=name;
+  renderPmTabs();
+  renderPmMessages(uid);
+  updateActivePmTab();
+  closeSidebar();
+  showToast('💬 PM with '+name+' opened');
+}
+
+function closePmMode(){
+  pmTarget=null;
+  document.getElementById('pmBar').style.display='none';
+}
+
+function switchTab(tab,el){
+  currentTab=tab;
+  if(tab==='room'){
+    closePmMode();
+    renderMessages(DEMO_MODE?demoRoomMessages:[]);
+  } else {
+    openPms[tab].unread=0;
+    pmTarget={uid:tab,name:openPms[tab].name,color:openPms[tab].color};
+    document.getElementById('pmBar').style.display='flex';
+    document.getElementById('pmBarName').textContent=openPms[tab].name;
+    renderPmMessages(tab);
+  }
+  updateActivePmTab();
+}
+
+function closePmTab(uid,e){
+  e.stopPropagation();
+  delete openPms[uid];
+  if(currentTab===uid){currentTab='room';closePmMode();renderMessages(DEMO_MODE?demoRoomMessages:[]);}
+  renderPmTabs();
+  updateActivePmTab();
+}
+
+function renderPmTabs(){
+  const container=document.getElementById('pmTabs');
+  // Keep room tab
+  container.innerHTML=`<div class="pm-tab ${currentTab==='room'?'active':''}" data-tab="room" onclick="switchTab('room',this)">
+    <span id="currentRoomTabLabel">${roomLabels[currentRoom]||currentRoom}</span>
+  </div>`;
+  Object.entries(openPms).forEach(([uid,pm])=>{
+    const unread=pm.unread>0?`<span class="pm-unread">${pm.unread}</span>`:'';
+    const div=document.createElement('div');
+    div.className='pm-tab'+(currentTab===uid?' active':'');
+    div.setAttribute('data-tab',uid);
+    div.onclick=()=>switchTab(uid,div);
+    div.innerHTML=`<div style="width:20px;height:20px;border-radius:50%;background:${pm.color};display:flex;align-items:center;justify-content:center;font-size:0.6rem;font-weight:700;flex-shrink:0">${initials(pm.name)}</div>
+      ${pm.name}${unread}
+      <button class="pm-tab-close" onclick="closePmTab('${uid}',event)">✕</button>`;
+    container.appendChild(div);
+  });
+}
+
+function updateActivePmTab(){
+  document.querySelectorAll('.pm-tab').forEach(t=>{
+    t.classList.toggle('active',t.getAttribute('data-tab')===currentTab);
+  });
+}
+
+function renderPmMessages(uid){
+  const msgs=demoPmMessages[uid]||[];
+  const c=document.getElementById('messagesContainer');
+  c.innerHTML='';
+  if(!msgs.length){
+    c.innerHTML=`<div class="empty-state"><div class="big">💬</div><div>Say hi to ${openPms[uid]?.name}!</div></div>`;
+    return;
+  }
+  msgs.forEach(m=>{
+    const isOwn=m.uid===currentUser.uid;
+    const color=m.color||randColor(m.uid);
+    const time=new Date(m.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    const div=document.createElement('div');
+    div.className='msg-row'+(isOwn?' own':'');
+    div.innerHTML=`
+      <div class="msg-av" style="background:${color}">${initials(m.name)}</div>
+      <div class="msg-content">
+        <div class="msg-meta">${isOwn?'You':m.name}<span>${time}</span></div>
+        <div class="msg-bubble">${escHtml(m.text)}</div>
+        <div class="pm-indicator-bar" style="background:none;border:none;padding:2px 0;margin:0;font-size:0.68rem;color:var(--text3)">🔒 Private message</div>
+      </div>`;
+    c.appendChild(div);
+  });
+  c.scrollTop=c.scrollHeight;
+}
+
+// ============================================================
+// USER LIST
+// ============================================================
+function renderUserList(filter=''){
+  const list=document.getElementById('userList');
+  list.innerHTML='';
+  const fl=filter.toLowerCase();
+  let count=0;
+  Object.entries(roomUsers).forEach(([uid,u])=>{
+    if(fl&&!u.name.toLowerCase().includes(fl))return;
+    count++;
+    const isMe=uid===currentUser.uid;
+    const color=u.color||randColor(uid);
+    const div=document.createElement('div');
+    div.className='user-item'+(isMe?' me-item':'');
+    div.innerHTML=`
+      <div class="u-avatar" style="background:${color}">
+        ${initials(u.name)}
+        <span class="u-online-ring"></span>
+      </div>
+      <div class="u-info">
+        <div class="u-name">${u.name}${isMe?' (you)':''}</div>
+        ${u.status?`<div class="u-status">${u.status}</div>`:''}
+      </div>
+      ${!isMe?`<button class="u-pm-btn" onclick="openPm('${uid}','${u.name.replace(/'/g,"\\'")}','${color}')">PM</button>`:''}`;
+    list.appendChild(div);
+  });
+  return count;
+}
+
+function filterUsers(){
+  const q=document.getElementById('userSearchInput').value;
+  renderUserList(q);
+}
+
+function showSidebarTab(tab,el){
+  document.querySelectorAll('.sidebar-tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+}
+
+// ============================================================
+// ROOM SWITCH
+// ============================================================
+function switchRoom(){
+  const room=document.getElementById('roomSelect').value;
+  currentRoom=room;
+  currentTab='room';
+  closePmMode();
+  demoRoomMessages=[...demoMessages];
+  loadRoom(room);
+  showToast('Joined '+roomLabels[room]);
+}
+
+// ============================================================
+// FIREBASE SETUP (real mode)
+// ============================================================
+let firebaseListenerSet = false;
+function setupFirebase(){
+  if(DEMO_MODE)return;
+  if(firebaseListenerSet)return; // Guard: only set up listener once
+  firebaseListenerSet = true;
+  firebase.auth().onAuthStateChanged(async user=>{
+    if(user){
+      try{
+        const snap=await firebase.database().ref('users/'+user.uid+'/profile').once('value');
+        let profile=snap.val();
+        if(!profile){
+          // New user or guest — build profile from scratch
+          const gname = user.isAnonymous ? 'Guest_'+Math.floor(Math.random()*9000+1000) : 'User_'+user.uid.substring(0,6);
+          profile={name:gname, color:randColor(user.uid), isGuest:user.isAnonymous};
+          await firebase.database().ref('users/'+user.uid+'/profile').set(profile);
+        }
+        currentUser={uid:user.uid, name:profile.name, color:profile.color};
+        // Reset guest button in case it was stuck on "Joining..."
+        const guestBtn=document.querySelector('.guest-btn');
+        if(guestBtn){guestBtn.textContent='👤 Continue as Guest';guestBtn.disabled=false;}
+        const authBtn=document.getElementById('authSubmitBtn');
+        if(authBtn){authBtn.disabled=false;}
+        enterApp(); // Go to chat!
+      } catch(e){
+        console.error('Profile load error:',e);
+        setAuthError('Connection error: '+e.message);
+        const guestBtn=document.querySelector('.guest-btn');
+        if(guestBtn){guestBtn.textContent='👤 Continue as Guest';guestBtn.disabled=false;}
+      }
+    } else {
+      // Signed out — show auth screen
+      currentUser=null;
+      document.getElementById('appScreen').classList.remove('active');
+      document.getElementById('authScreen').style.display='flex';
+    }
+  });
+}
+
+function setupPresence(){
+  if(!currentUser)return;
+  const presRef=firebase.database().ref('rooms/'+currentRoom+'/presence/'+currentUser.uid);
+  presRef.set({name:currentUser.name,color:currentUser.color,status:'',online:true});
+  presRef.onDisconnect().remove();
+}
+
+function listenToRoom(room){
+  if(messagesRef)messagesRef.off();
+  messagesRef=firebase.database().ref('rooms/'+room+'/messages').limitToLast(100);
+  const c=document.getElementById('messagesContainer');c.innerHTML='';
+  messagesRef.on('child_added',snap=>{
+    const m=snap.val();
+    appendMsgRow(m);
+  });
+}
+
+function listenToUsers(){
+  usersRef=firebase.database().ref('rooms/'+currentRoom+'/presence');
+  usersRef.on('value',snap=>{
+    roomUsers={};
+    snap.forEach(child=>{const v=child.val();roomUsers[child.key]={name:v.name,color:v.color,status:v.status||''};});
+    renderUserList();
+    const n=Object.keys(roomUsers).length;
+    document.getElementById('onlineCount').textContent=n;
+    document.getElementById('sidebarOnlineCount').textContent=n;
+  });
+}
+
+// ============================================================
+// UI HELPERS
+// ============================================================
+function handleInputKey(e){
+  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage();}
+}
+function autoResize(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,100)+'px'}
+
+let emojiOpen=false;
+function toggleEmoji(){
+  emojiOpen=!emojiOpen;
+  const p=document.getElementById('emojiPanel');
+  p.classList.toggle('show',emojiOpen);
+  if(emojiOpen){
+    p.querySelectorAll('.e-emoji').forEach(e=>{
+      e.onclick=()=>{
+        document.getElementById('msgInput').value+=e.textContent;
+        toggleEmoji();
+      };
+    });
+    // Parse emojis into clickable spans
+    const raw=p.textContent.trim();
+    p.innerHTML='';
+    [...raw].filter(c=>c.trim()).forEach(ch=>{
+      const s=document.createElement('span');
+      s.className='e-emoji';s.textContent=ch;
+      s.onclick=()=>{document.getElementById('msgInput').value+=ch;toggleEmoji();}
+      p.appendChild(s);
+    });
+  }
+}
+
+document.addEventListener('click',e=>{
+  if(emojiOpen&&!e.target.closest('#emojiPanel')&&!e.target.closest('.emoji-btn')){
+    emojiOpen=false;document.getElementById('emojiPanel').classList.remove('show');
+  }
+});
+
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),3000);
+}
+
+function toggleSidebar(){
+  document.getElementById('sidebar').classList.toggle('mobile-open');
+  document.getElementById('sidebarOverlay').classList.toggle('show');
+}
+function closeSidebar(){
+  document.getElementById('sidebar').classList.remove('mobile-open');
+  document.getElementById('sidebarOverlay').classList.remove('show');
+}
+
+// ============================================================
+// START — Wait for page + Firebase to fully load, then init
+// ============================================================
+window.addEventListener('load', function() {
+  if(!DEMO_MODE){
+    try {
+      firebase.initializeApp(firebaseConfig);
+      setupFirebase();
+    } catch(e) {
+      // App already initialized (hot reload case)
+      setupFirebase();
+    }
+  }
+  // Demo mode: auth screen is already visible, nothing to do
+});
+</script>
+</body>
+</html>
